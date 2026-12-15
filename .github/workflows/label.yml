@@ -1,23 +1,38 @@
-# This workflow will triage pull requests and apply a label based on the
-# paths that are modified in the pull request.
-#
-# To use this workflow, you will need to set up a .github/labeler.yml
-# file with configuration.  For more information, see:
-# https://github.com/actions/labeler
+name: "PR Labeler"
 
-name: PR Labeler
 on:
-- pull_request_target
+  schedule:
+    - cron: '14 1,13 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
   label:
-    runs-on: ubuntu-latest
-    #if: github.event.pull_request.head.repo.full_name == github.repository
-    #if: ${{ github.repository_owner == 'openfoodfacts' }}
-    permissions:
-      contents: read
-      pull-requests: write
+    name: Auto-Labelling Pull Request
+    runs-on: ubuntu-slim
     steps:
-    - uses: actions/labeler@v7
-      with:
-        repo-token: "${{ secrets.GITHUB_TOKEN }}"
+      - name: Get open pull requests
+        id: open-prs
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const prs = await github.paginate(github.rest.pulls.list, {
+              ...context.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            return prs.map(pr => pr.number).join('\n');
+          result-encoding: string
+      - name: Label open pull requests
+        if: steps.open-prs.outputs.result != ''
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          repo-token: "${{ secrets.GITHUB_TOKEN }}"
+          pr-number: ${{ steps.open-prs.outputs.result }}
